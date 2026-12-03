@@ -27,6 +27,10 @@ PUSH_REG_NOTIF_PREFIX = b"PUSH_REG:"
 
 # Lease renewal notification, D worker -> P worker: HB_NOTIF_PREFIX + "req1,req2".
 HB_NOTIF_PREFIX = "HB:"
+# Push-mode WRITE completion notif carrying the producer's KV checksums:
+# KV_CHECKSUM_NOTIF_PREFIX + msgpack((request_id, tp_size, checksums)).
+# Without checksums the notif is "request_id:tp_size".
+KV_CHECKSUM_NOTIF_PREFIX = b"KV_CHECKSUM:"
 #
 # NIXL Connector Version
 #
@@ -58,8 +62,9 @@ HB_NOTIF_PREFIX = "HB:"
 #      region_members and the cache group of each layer
 #  17: Export remote_blocks_expiry_time for P blocks too, plus
 #      remote_lease_extension; the consumer gates every remote read on it
+#  18: Push WRITE completion notifs can carry KV checksums
 #
-NIXL_CONNECTOR_VERSION: int = 17
+NIXL_CONNECTOR_VERSION: int = 18
 
 
 @dataclass(slots=True)
@@ -312,6 +317,9 @@ class NixlConnectorMetadata(KVConnectorMetadata):
         # Push mode (P side): newly finished request blocks to be matched
         # against pending D registrations on the P worker.
         self.push_finished_blocks: dict[ReqId, BlockIds] = {}
+        # Push mode (P side): KV checksums of push_finished_blocks requests,
+        # sent to D on the WRITE completion notif.
+        self.push_finished_kv_checksums: dict[ReqId, bytes] = {}
 
     def _add_new_req(
         self,
